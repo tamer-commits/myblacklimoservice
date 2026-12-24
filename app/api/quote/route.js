@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { notifyWebsiteQuote } from '../../../lib/quote-alert';
 
 const PRICING={
  'S-Class':{minimum:105,perKm:3.35,perMinute:.72},
@@ -12,10 +13,12 @@ const PRICING={
 export const AIRPORT_RX=/sydney airport|kingsford smith|\bSYD\b/i;
 function round5(n){return Math.ceil(n/5)*5}
 export async function POST(req){
+ let attempt;
  try{
   const body=await req.json();
   const {origin,destination,vehicle='V-Class',baby=0,booster=0,meet=false,returnTrip=false,date='',time=''}=body;
-  if(!origin||!destination) return NextResponse.json({error:'Pickup and destination are required.'},{status:400});
+  if(typeof origin !== 'string' || !origin.trim() || typeof destination !== 'string' || !destination.trim()) return NextResponse.json({error:'Pickup and destination are required.'},{status:400});
+  attempt = {at:new Date().toISOString(), vehicle:Object.hasOwn(PRICING,vehicle) ? vehicle : 'V-Class', date:typeof date==='string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '', time:typeof time==='string' && /^\d{2}:\d{2}$/.test(time) ? time : '', outcome:'price_unavailable'};
   const key=process.env.GOOGLE_MAPS_API_KEY;
   if(!key) return NextResponse.json({error:'Live route pricing is awaiting Google Maps activation.'},{status:503});
   const r=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':'routes.distanceMeters,routes.duration'},body:JSON.stringify({origin:{address:origin},destination:{address:destination},travelMode:'DRIVE',routingPreference:'TRAFFIC_AWARE',computeAlternativeRoutes:false,units:'METRIC'})});
@@ -28,6 +31,12 @@ export async function POST(req){
   oneWay+=Number(baby)*20+Number(booster)*10+(meet&&!airport?20:0);
   const hour=Number((time||'12:00').split(':')[0]); const afterHours=hour<5||hour>=23; if(afterHours) oneWay*=1.15;
   const fare=round5(returnTrip?oneWay*1.9:oneWay);
+  if(Number.isFinite(fare)) Object.assign(attempt,{outcome:'price_calculated',fare,km:Number(km.toFixed(1))});
   return NextResponse.json({km:Number(km.toFixed(1)),minutes:Math.round(minutes),fare,vehicle,currency:'AUD',breakdown:{minimum:p.minimum,distance:Number(distanceComponent.toFixed(2)),time:Number(timeComponent.toFixed(2)),airport,afterHours,returnDiscount:returnTrip?'5%':null},notice:'Indicative fixed quote. Parking, unusual tolls, special-event access and extended waiting may require confirmation.'});
  }catch(e){return NextResponse.json({error:'Unable to calculate route right now.'},{status:500});}
+ finally {
+  if(attempt && process.env.VERCEL_ENV==='production'){
+   try { after(() => notifyWebsiteQuote(attempt)); } catch { console.warn('MBLS_QUOTE_ALERT_SCHEDULE_FAILED'); }
+  }
+ }
 }
