@@ -3,7 +3,7 @@ import { notifyWebsiteQuote } from '../../../lib/quote-alert';
 
 const PRICING={
  'S-Class':{minimum:105,perKm:3.35,perMinute:.72},
- 'V-Class':{minimum:120,perKm:3.25,perMinute:.70},
+ 'V-Class':{minimum:75,perKm:3.25,perMinute:.70},
  'Audi Q7':{minimum:110,perKm:3.20,perMinute:.69},
  'Sprinter':{minimum:155,perKm:4.10,perMinute:.82}
 };
