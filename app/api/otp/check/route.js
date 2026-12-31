@@ -23,7 +23,8 @@ export async function POST(req){
  const code = String(body.code || '').trim();
  if(!code) return NextResponse.json({ ok:false, error:'Please enter the code.' }, { status:400 });
 
- const identifier = channel === 'email' ? identifierRaw.toLowerCase() : toE164(identifierRaw);
+ const country = String(body.country || '').trim().toUpperCase();
+ const identifier = channel === 'email' ? identifierRaw.toLowerCase() : toE164(identifierRaw, country || undefined);
  const result = channel === 'email'
   ? await verifyEmailOtp(identifier, purpose, code)
   : await checkPhoneOtp(identifier, code, purpose);
