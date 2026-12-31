@@ -77,7 +77,14 @@ export async function POST(req){
   if(airportInvolved && !b.flightNumber) return NextResponse.json({error:'Please provide your flight number — this trip involves a Sydney Airport pickup or drop-off.'},{status:400});
 
   const emailLower = b.email.toLowerCase();
-  const phoneE164 = toE164(b.phone);
+  // The country the customer selected on /quote for their phone field —
+  // needed here so the E.164 we recompute to match against the OTP token
+  // (set in /api/otp/start with the same country) agrees for international
+  // numbers. Without it this defaulted to 'AU', so a customer who verified
+  // a non-Australian number successfully would still be told to re-verify
+  // at this final step, because the two E.164 values wouldn't match.
+  const phoneCountry = String(raw.phoneCountry||'').trim().toUpperCase();
+  const phoneE164 = toE164(b.phone, phoneCountry || undefined);
 
   let sessionUser = null;
   if(dbConfigured()){

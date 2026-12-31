@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { startEmailOtp } from '../../../../lib/otp';
 import { startPhoneOtp, phoneOtpConfigured } from '../../../../lib/phone-otp';
+import { validatePhoneNumber } from '../../../../lib/phone-validate';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Only booking's own guest-checkout purposes may be started here — this is
@@ -26,9 +27,11 @@ export async function POST(req){
   return NextResponse.json({ ok:true });
  }
 
- if(identifierRaw.replace(/\D/g,'').length < 8) return NextResponse.json({ ok:false, error:'Please enter a valid mobile number.' }, { status:400 });
+ const country = String(body.country || '').trim().toUpperCase();
+ const phoneCheck = validatePhoneNumber(identifierRaw, country);
+ if(!phoneCheck.ok) return NextResponse.json({ ok:false, error: phoneCheck.error }, { status:400 });
  if(!phoneOtpConfigured()) return NextResponse.json({ ok:false, error:'SMS verification is temporarily unavailable. Please try again shortly.' }, { status:503 });
- const result = await startPhoneOtp(identifierRaw, purpose);
+ const result = await startPhoneOtp(phoneCheck.e164, purpose);
  if(!result.ok) return NextResponse.json({ ok:false, error: result.reason==='cooldown' ? 'Please wait before requesting another code.' : 'Could not send the SMS verification code. Please try again.', detail: result.reason }, { status: result.reason==='cooldown' ? 429 : 502 });
  return NextResponse.json({ ok:true });
 }
